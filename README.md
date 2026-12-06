@@ -1,7 +1,5 @@
 # BIGD
 
-Before I Go Deaf.
-
 A terminal music player with as little clutter as possible. Put something on and listen in peace.
 
 ## Run
