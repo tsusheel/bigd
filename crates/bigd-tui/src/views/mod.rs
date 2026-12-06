@@ -71,6 +71,26 @@ pub fn render(frame: &mut Frame, app: &mut TuiApp, playback: &PlaybackState) {
 }
 
 fn render_header(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp) {
+    let mut spans = vec![
+        Span::styled(" BIGD ", theme::title_brand()),
+        Span::raw(" "),
+    ];
+
+    if app.layout == ViewLayout::MultiPane {
+        if app.is_scanning {
+            spans.push(Span::styled("[scanning...]", theme::status_highlight()));
+        }
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(10), Constraint::Length(14)])
+            .split(area);
+        frame.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
+        let badge = Line::from(Span::styled(" Multi-Pane ", theme::active_tab()))
+            .alignment(Alignment::Right);
+        frame.render_widget(Paragraph::new(badge), cols[1]);
+        return;
+    }
+
     let compact = area.width < 65;
     let tabs = if compact {
         [
@@ -88,13 +108,8 @@ fn render_header(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp) {
         ]
     };
 
-    let mut spans = vec![
-        Span::styled(" BIGD ", theme::title_brand()),
-        Span::raw(" "),
-    ];
-
     for (label, tab) in tabs {
-        let style = if app.layout == ViewLayout::Tabbed && app.tab == tab {
+        let style = if app.tab == tab {
             theme::active_tab()
         } else {
             theme::inactive_tab()
@@ -107,18 +122,7 @@ fn render_header(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp) {
         spans.push(Span::styled(" [scanning...]", theme::status_highlight()));
     }
 
-    if app.layout == ViewLayout::MultiPane {
-        let cols = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Min(10), Constraint::Length(14)])
-            .split(area);
-        frame.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
-        let badge = Line::from(Span::styled(" Multi-Pane ", theme::active_tab()))
-            .alignment(Alignment::Right);
-        frame.render_widget(Paragraph::new(badge), cols[1]);
-    } else {
-        frame.render_widget(Paragraph::new(Line::from(spans)), area);
-    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn render_footer(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp) {

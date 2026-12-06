@@ -15,13 +15,14 @@ pub enum ViewLayout {
     Blind,
 }
 
-/// Focused column when `ViewLayout::MultiPane` is active.
+/// Focused pane when `ViewLayout::MultiPane` is active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PaneFocus {
     #[default]
     Artists,
     Albums,
     Tracks,
+    Queue,
 }
 
 impl PaneFocus {
@@ -30,22 +31,37 @@ impl PaneFocus {
             Self::Artists => Self::Artists,
             Self::Albums => Self::Artists,
             Self::Tracks => Self::Albums,
+            Self::Queue => Self::Tracks,
         }
     }
 
-    pub fn right(self) -> Self {
+    pub fn right(self, has_queue: bool) -> Self {
         match self {
             Self::Artists => Self::Albums,
             Self::Albums => Self::Tracks,
-            Self::Tracks => Self::Tracks,
+            Self::Tracks => {
+                if has_queue {
+                    Self::Queue
+                } else {
+                    Self::Tracks
+                }
+            }
+            Self::Queue => Self::Queue,
         }
     }
 
-    pub fn cycle(self) -> Self {
+    pub fn cycle(self, has_queue: bool) -> Self {
         match self {
             Self::Artists => Self::Albums,
             Self::Albums => Self::Tracks,
-            Self::Tracks => Self::Artists,
+            Self::Tracks => {
+                if has_queue {
+                    Self::Queue
+                } else {
+                    Self::Artists
+                }
+            }
+            Self::Queue => Self::Artists,
         }
     }
 }
@@ -101,6 +117,7 @@ pub struct TuiApp {
     pub pane_artist_idx: usize,
     pub pane_album_idx: usize,
     pub pane_track_idx: usize,
+    pub pane_queue_idx: usize,
 
     pub tab: Tab,
     pub drill: DrillLevel,
@@ -141,6 +158,7 @@ impl TuiApp {
             pane_artist_idx: 0,
             pane_album_idx: 0,
             pane_track_idx: 0,
+            pane_queue_idx: 0,
             tab: Tab::Tracks,
             drill: DrillLevel::Root,
             mode: InputMode::Normal,
@@ -312,6 +330,7 @@ impl TuiApp {
                 PaneFocus::Artists => &mut self.pane_artist_idx,
                 PaneFocus::Albums => &mut self.pane_album_idx,
                 PaneFocus::Tracks => &mut self.pane_track_idx,
+                PaneFocus::Queue => &mut self.pane_queue_idx,
             }
         } else {
             &mut self.selected
@@ -324,6 +343,7 @@ impl TuiApp {
                 PaneFocus::Artists => self.pane_artists().len(),
                 PaneFocus::Albums => self.pane_albums().len(),
                 PaneFocus::Tracks => self.pane_tracks().len(),
+                PaneFocus::Queue => self.queue.items().len(),
             };
         }
         match (&self.tab, &self.drill) {
@@ -420,7 +440,8 @@ impl TuiApp {
             Action::ToggleBlindMode => self.enter_blind_mode(),
             Action::FocusNextPane => {
                 if self.layout == ViewLayout::MultiPane {
-                    self.pane_focus = self.pane_focus.cycle();
+                    let has_queue = !self.queue.items().is_empty();
+                    self.pane_focus = self.pane_focus.cycle(has_queue);
                     self.search_query.clear();
                     self.refresh_filter();
                 }
@@ -460,7 +481,13 @@ impl TuiApp {
                 AppEffect::None
             }
             Action::RemoveFromQueue => {
-                if self.tab == Tab::Queue {
+                if self.layout == ViewLayout::MultiPane && self.pane_focus == PaneFocus::Queue {
+                    self.queue.remove(self.pane_queue_idx);
+                    if self.queue.items().is_empty() {
+                        self.pane_focus = PaneFocus::Tracks;
+                    }
+                    self.clamp_selection();
+                } else if self.layout == ViewLayout::Tabbed && self.tab == Tab::Queue {
                     self.queue.remove(self.selected);
                     self.clamp_selection();
                 }
@@ -695,7 +722,7 @@ impl TuiApp {
             PaneFocus::Albums => {
                 self.pane_track_idx = 0;
             }
-            PaneFocus::Tracks => {}
+            PaneFocus::Tracks | PaneFocus::Queue => {}
         }
     }
 
@@ -726,6 +753,9 @@ impl TuiApp {
     /// Starts playing the currently selected track (if a track-level view is active).
     pub fn play_selected_track(&mut self) -> Option<Track> {
         if self.layout == ViewLayout::MultiPane {
+            if self.pane_focus == PaneFocus::Queue {
+                return self.queue.select(self.pane_queue_idx).cloned();
+            }
             let tracks: Vec<Track> = self.pane_tracks().into_iter().cloned().collect();
             let idx = if self.pane_focus == PaneFocus::Tracks {
                 self.pane_track_idx
@@ -754,12 +784,13 @@ impl TuiApp {
         if self.layout == ViewLayout::MultiPane {
             match self.pane_focus {
                 PaneFocus::Artists | PaneFocus::Albums => {
-                    self.pane_focus = self.pane_focus.right();
+                    let has_queue = !self.queue.items().is_empty();
+                    self.pane_focus = self.pane_focus.right(has_queue);
                     self.search_query.clear();
                     self.refresh_filter();
                     return AppEffect::None;
                 }
-                PaneFocus::Tracks => {
+                PaneFocus::Tracks | PaneFocus::Queue => {
                     if let Some(track) = self.play_selected_track() {
                         return AppEffect::PlayTrack(track);
                     }
@@ -804,7 +835,7 @@ impl TuiApp {
                         let tracks: Vec<Track> = self
                             .tracks
                             .iter()
-                            .filter(|t| t.artist == name)
+                            .filter(|t| t.display_album_artist() == name)
                             .cloned()
                             .collect();
                         let count = tracks.len();
@@ -827,6 +858,7 @@ impl TuiApp {
                         self.queue.push(track);
                     }
                 }
+                PaneFocus::Queue => {}
             }
             return;
         }
@@ -878,6 +910,9 @@ impl TuiApp {
         }
         if cmd == "clear" {
             self.queue.clear();
+            if self.pane_focus == PaneFocus::Queue {
+                self.pane_focus = PaneFocus::Tracks;
+            }
             self.status_message = Some("Queue cleared".to_string());
             return AppEffect::Stop;
         }
@@ -931,6 +966,7 @@ impl TuiApp {
                         self.track_hits = self.searcher.search_tracks(&self.search_query, &scoped);
                     }
                 }
+                PaneFocus::Queue => {}
             }
             self.clamp_selection();
             return;

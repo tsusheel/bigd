@@ -11,36 +11,62 @@ use crate::theme;
 use crate::views::highlight::highlighted_spans;
 
 pub fn render_multi_pane(frame: &mut Frame, area: Rect, app: &TuiApp) {
-    if area.width >= 100 {
+    let has_queue = !app.queue.items().is_empty();
+
+    if area.width >= 90 {
         let cols = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(24),
-                Constraint::Percentage(28),
-                Constraint::Percentage(48),
-            ])
+            .constraints([Constraint::Percentage(36), Constraint::Percentage(64)])
             .split(area);
 
-        render_artists_pane(frame, cols[0], app);
-        render_albums_pane(frame, cols[1], app);
-        render_tracks_pane(frame, cols[2], app);
-    } else if area.width >= 60 {
+        let left_rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+            .split(cols[0]);
+        render_artists_pane(frame, left_rows[0], app);
+        render_albums_pane(frame, left_rows[1], app);
+
+        if has_queue {
+            let right_rows = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+                .split(cols[1]);
+            render_tracks_pane(frame, right_rows[0], app);
+            render_queue_pane(frame, right_rows[1], app);
+        } else {
+            render_tracks_pane(frame, cols[1], app);
+        }
+    } else if area.width >= 55 {
         match app.pane_focus {
             PaneFocus::Artists | PaneFocus::Albums => {
                 let cols = Layout::default()
                     .direction(Direction::Horizontal)
-                    .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
+                    .constraints([Constraint::Percentage(44), Constraint::Percentage(56)])
                     .split(area);
-                render_artists_pane(frame, cols[0], app);
-                render_albums_pane(frame, cols[1], app);
-            }
-            PaneFocus::Tracks => {
-                let cols = Layout::default()
-                    .direction(Direction::Horizontal)
-                    .constraints([Constraint::Percentage(35), Constraint::Percentage(65)])
-                    .split(area);
-                render_albums_pane(frame, cols[0], app);
+                let left_rows = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+                    .split(cols[0]);
+                render_artists_pane(frame, left_rows[0], app);
+                render_albums_pane(frame, left_rows[1], app);
                 render_tracks_pane(frame, cols[1], app);
+            }
+            PaneFocus::Tracks | PaneFocus::Queue => {
+                if has_queue {
+                    let rows = Layout::default()
+                        .direction(Direction::Vertical)
+                        .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+                        .split(area);
+                    render_tracks_pane(frame, rows[0], app);
+                    render_queue_pane(frame, rows[1], app);
+                } else {
+                    let cols = Layout::default()
+                        .direction(Direction::Horizontal)
+                        .constraints([Constraint::Percentage(36), Constraint::Percentage(64)])
+                        .split(area);
+                    render_albums_pane(frame, cols[0], app);
+                    render_tracks_pane(frame, cols[1], app);
+                }
             }
         }
     } else {
@@ -48,6 +74,8 @@ pub fn render_multi_pane(frame: &mut Frame, area: Rect, app: &TuiApp) {
             PaneFocus::Artists => render_artists_pane(frame, area, app),
             PaneFocus::Albums => render_albums_pane(frame, area, app),
             PaneFocus::Tracks => render_tracks_pane(frame, area, app),
+            PaneFocus::Queue if has_queue => render_queue_pane(frame, area, app),
+            PaneFocus::Queue => render_tracks_pane(frame, area, app),
         }
     }
 }
@@ -255,5 +283,70 @@ fn render_tracks_pane(frame: &mut Frame, area: Rect, app: &TuiApp) {
 
     let mut state = TableState::default();
     state.select(Some(app.pane_track_idx));
+    frame.render_stateful_widget(table, area, &mut state);
+}
+
+fn render_queue_pane(frame: &mut Frame, area: Rect, app: &TuiApp) {
+    let focused = app.pane_focus == PaneFocus::Queue;
+    let block = pane_block(" Queue ", focused);
+    let items = app.queue.items();
+    let current = app.queue.current_index();
+
+    let rows: Vec<Row> = items
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let is_current = current == Some(i);
+            let title_style = if is_current {
+                theme::now_playing_title()
+            } else {
+                theme::primary_text()
+            };
+            let marker = if is_current {
+                format!("▶ {:>2}", i + 1)
+            } else {
+                format!("  {:>2}", i + 1)
+            };
+            let dur = Line::from(Span::styled(
+                format_duration(t.duration_secs),
+                theme::muted_text(),
+            ))
+            .alignment(Alignment::Right);
+            Row::new(vec![
+                Cell::from(Span::styled(
+                    marker,
+                    if is_current {
+                        theme::now_playing_title()
+                    } else {
+                        theme::muted_text()
+                    },
+                )),
+                Cell::from(Span::styled(t.title.clone(), title_style)),
+                Cell::from(Span::styled(t.artist.clone(), theme::muted_text())),
+                Cell::from(dur),
+            ])
+        })
+        .collect();
+
+    let hl_style = if focused {
+        theme::selected_focused()
+    } else {
+        theme::selected_unfocused()
+    };
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(5),
+            Constraint::Percentage(52),
+            Constraint::Percentage(34),
+            Constraint::Length(7),
+        ],
+    )
+    .block(block)
+    .highlight_symbol(if focused { "▸ " } else { "  " })
+    .row_highlight_style(hl_style);
+
+    let mut state = TableState::default();
+    state.select(Some(app.pane_queue_idx));
     frame.render_stateful_widget(table, area, &mut state);
 }
