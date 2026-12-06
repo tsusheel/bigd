@@ -1,4 +1,5 @@
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::style::{Color, Modifier};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use ratatui::Frame;
@@ -112,6 +113,7 @@ pub fn render_help(frame: &mut Frame, ctx: HelpContext, scroll: &mut u16) {
         HelpContext::Normal => (HELP_GROUPS, 30, " Keybindings & Commands "),
     };
     let area = centered_rect(64, height, frame.area());
+    dim_background(frame);
     frame.render_widget(Clear, area);
 
     let block = Block::default()
@@ -148,6 +150,19 @@ pub fn render_help(frame: &mut Frame, ctx: HelpContext, scroll: &mut u16) {
             .block(block),
         area,
     );
+}
+
+fn dim_background(frame: &mut Frame) {
+    let buf = frame.buffer_mut();
+    for cell in &mut buf.content {
+        cell.modifier.insert(Modifier::DIM);
+        if let Color::Rgb(r, g, b) = cell.fg {
+            cell.fg = Color::Rgb(r / 3, g / 3, b / 3);
+        }
+        if let Color::Rgb(r, g, b) = cell.bg {
+            cell.bg = Color::Rgb(r / 3, g / 3, b / 3);
+        }
+    }
 }
 
 fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
