@@ -879,7 +879,6 @@ impl TuiApp {
             },
             Action::VolumeUp => AppEffect::ChangeVolume(0.05),
             Action::VolumeDown => AppEffect::ChangeVolume(-0.05),
-            Action::ToggleMute => AppEffect::ToggleMute,
             _ => AppEffect::None,
         }
     }

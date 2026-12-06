@@ -159,7 +159,6 @@ impl KeyMapper {
             KeyCode::Char(']') => Action::NextTrack,
             KeyCode::Char('+') | KeyCode::Char('=') => Action::VolumeUp,
             KeyCode::Char('-') => Action::VolumeDown,
-            KeyCode::Char('m') => Action::ToggleMute,
             KeyCode::Char('?') => Action::ToggleHelp,
             KeyCode::Esc => Action::Escape,
             KeyCode::Char('q') => Action::Quit,

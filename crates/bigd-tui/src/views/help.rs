@@ -69,7 +69,6 @@ const BLIND_HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[(
         ("Space", "Play or pause"),
         ("]", "Next random track"),
         ("+ / -", "Volume up / down"),
-        ("m", "Toggle mute"),
         ("b", "Exit blind mode"),
         ("?", "Toggle this help window"),
         ("q", "Close help or quit"),
