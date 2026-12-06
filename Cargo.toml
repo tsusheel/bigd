@@ -1,0 +1,51 @@
+[workspace]
+members = [
+    ".",
+    "crates/bigd-core",
+    "crates/bigd-library",
+    "crates/bigd-search",
+    "crates/bigd-player",
+    "crates/bigd-storage",
+    "crates/bigd-tui",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+bigd-core = { path = "crates/bigd-core" }
+bigd-library = { path = "crates/bigd-library" }
+bigd-search = { path = "crates/bigd-search" }
+bigd-player = { path = "crates/bigd-player" }
+bigd-storage = { path = "crates/bigd-storage" }
+bigd-tui = { path = "crates/bigd-tui" }
+
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+jwalk = "0.8"
+lofty = "0.22"
+nucleo-matcher = "0.3"
+ratatui = "0.29"
+rayon = "1.10"
+rodio = { version = "0.20", default-features = false, features = ["symphonia-all"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "2"
+
+[package]
+name = "bigd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+bigd-library.workspace = true
+bigd-player.workspace = true
+bigd-search.workspace = true
+bigd-storage.workspace = true
+bigd-tui.workspace = true
+clap.workspace = true
+crossterm.workspace = true
+libc = "0.2"
+ratatui.workspace = true

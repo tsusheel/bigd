@@ -1,0 +1,10 @@
+[package]
+name = "bigd-library"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+jwalk.workspace = true
+lofty.workspace = true
+rayon.workspace = true

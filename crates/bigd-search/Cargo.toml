@@ -1,0 +1,8 @@
+[package]
+name = "bigd-search"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+nucleo-matcher.workspace = true

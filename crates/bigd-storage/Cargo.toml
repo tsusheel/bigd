@@ -1,0 +1,8 @@
+[package]
+name = "bigd-storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+rusqlite.workspace = true

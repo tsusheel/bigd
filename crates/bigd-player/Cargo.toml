@@ -1,0 +1,8 @@
+[package]
+name = "bigd-player"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+rodio.workspace = true

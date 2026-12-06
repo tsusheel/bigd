@@ -1,0 +1,11 @@
+[package]
+name = "bigd-tui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bigd-core.workspace = true
+bigd-player.workspace = true
+bigd-search.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
