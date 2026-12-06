@@ -30,7 +30,16 @@ const HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("/", "Start fuzzy search"),
             ("n / N", "Next / previous search match"),
             ("Esc", "Clear search or go back"),
-            (":", "Command mode (:rescan, :vol, :clear, :q)"),
+            (":", "Enter command mode"),
+        ],
+    ),
+    (
+        "Commands",
+        &[
+            (":rescan", "Rescan configured music directories"),
+            (":vol <0-150>", "Set volume percentage (e.g. :vol 80)"),
+            (":clear", "Clear playback queue and stop"),
+            (":q / :quit", "Quit BIGD"),
         ],
     ),
     (
@@ -64,7 +73,7 @@ const BLIND_HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[(
     ],
 )];
 
-pub fn render_help(frame: &mut Frame, blind_mode: bool) {
+pub fn render_help(frame: &mut Frame, blind_mode: bool, scroll: &mut u16) {
     let groups = if blind_mode {
         BLIND_HELP_GROUPS
     } else {
@@ -74,10 +83,15 @@ pub fn render_help(frame: &mut Frame, blind_mode: bool) {
     let area = centered_rect(64, height, frame.area());
     frame.render_widget(Clear, area);
 
+    let title = if blind_mode {
+        " Blind Mode Keybindings "
+    } else {
+        " Keybindings & Commands "
+    };
     let block = Block::default()
-        .title(Span::styled(" Keybindings ", theme::table_header()))
+        .title(Span::styled(title, theme::table_header()))
         .title_bottom(Line::from(Span::styled(
-            " ? / Esc / q to close ",
+            " j/k: scroll · ? / Esc / q to close ",
             theme::muted_text(),
         )))
         .borders(Borders::ALL)
@@ -102,7 +116,16 @@ pub fn render_help(frame: &mut Frame, blind_mode: bool) {
         }
     }
 
-    frame.render_widget(Paragraph::new(lines).block(block), area);
+    let inner_height = block.inner(area).height as usize;
+    let max_scroll = lines.len().saturating_sub(inner_height) as u16;
+    *scroll = (*scroll).min(max_scroll);
+
+    frame.render_widget(
+        Paragraph::new(lines)
+            .scroll((*scroll, 0))
+            .block(block),
+        area,
+    );
 }
 
 fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {

@@ -14,4 +14,4 @@ After the first scan, the library is saved locally in SQLite so `cargo run --rel
 
 On Linux, building requires `pkg-config` and `libasound2-dev`.
 
-Press `?` inside the app for keybindings.
+Press `?` inside the app for keybindings & commands.

@@ -27,11 +27,11 @@ use crate::views::queue::render_queue;
 use crate::views::tracks::render_tracks;
 
 /// Renders the entire BIGD terminal UI.
-pub fn render(frame: &mut Frame, app: &TuiApp, playback: &PlaybackState) {
+pub fn render(frame: &mut Frame, app: &mut TuiApp, playback: &PlaybackState) {
     if app.layout == ViewLayout::Blind {
         render_blind(frame, frame.area(), playback);
         if app.show_help {
-            render_help(frame, true);
+            render_help(frame, true, &mut app.help_scroll);
         }
         return;
     }
@@ -66,7 +66,7 @@ pub fn render(frame: &mut Frame, app: &TuiApp, playback: &PlaybackState) {
     render_footer(frame, layout[3], app);
 
     if app.show_help {
-        render_help(frame, false);
+        render_help(frame, false, &mut app.help_scroll);
     }
 }
 

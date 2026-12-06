@@ -114,6 +114,7 @@ pub struct TuiApp {
 
     pub is_scanning: bool,
     pub show_help: bool,
+    pub help_scroll: u16,
     pub status_message: Option<String>,
 
     blind_snapshot: Option<BlindSnapshot>,
@@ -150,6 +151,7 @@ impl TuiApp {
             label_hits: Vec::new(),
             is_scanning: false,
             show_help: false,
+            help_scroll: 0,
             status_message: None,
             blind_snapshot: None,
             pending_playback_snapshot: None,
@@ -351,23 +353,20 @@ impl TuiApp {
 
     /// Processes a mapped user action and returns any side effect for the runtime.
     pub fn handle_action(&mut self, action: Action) -> AppEffect {
+        if self.show_help {
+            return self.handle_help_action(action);
+        }
         if self.layout == ViewLayout::Blind {
             return self.handle_blind_action(action);
         }
         match action {
             Action::None => AppEffect::None,
             Action::ToggleHelp => {
-                self.show_help = !self.show_help;
+                self.show_help = true;
+                self.help_scroll = 0;
                 AppEffect::None
             }
-            Action::Quit => {
-                if self.show_help {
-                    self.show_help = false;
-                    AppEffect::None
-                } else {
-                    AppEffect::Quit
-                }
-            }
+            Action::Quit => AppEffect::Quit,
             Action::MoveDown => {
                 let len = self.current_len();
                 let sel = self.active_selection_mut();
@@ -558,6 +557,29 @@ impl TuiApp {
             Some(track) => AppEffect::PlayTrack(track),
             None => AppEffect::None,
         }
+    }
+
+    fn handle_help_action(&mut self, action: Action) -> AppEffect {
+        match action {
+            Action::ToggleHelp | Action::Escape | Action::Quit => {
+                self.show_help = false;
+                self.help_scroll = 0;
+            }
+            Action::MoveDown => {
+                self.help_scroll = self.help_scroll.saturating_add(1);
+            }
+            Action::MoveUp => {
+                self.help_scroll = self.help_scroll.saturating_sub(1);
+            }
+            Action::JumpTop => {
+                self.help_scroll = 0;
+            }
+            Action::JumpBottom => {
+                self.help_scroll = u16::MAX;
+            }
+            _ => {}
+        }
+        AppEffect::None
     }
 
     fn handle_blind_action(&mut self, action: Action) -> AppEffect {
