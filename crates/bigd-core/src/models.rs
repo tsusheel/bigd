@@ -90,6 +90,7 @@ pub struct PlaybackState {
     pub position_secs: u64,
     pub duration_secs: u64,
     pub volume: f32,
+    pub muted: bool,
 }
 
 impl Default for PlaybackState {
@@ -100,6 +101,7 @@ impl Default for PlaybackState {
             position_secs: 0,
             duration_secs: 0,
             volume: 0.8,
+            muted: false,
         }
     }
 }

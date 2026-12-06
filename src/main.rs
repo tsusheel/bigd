@@ -52,6 +52,9 @@ impl Player for NoopPlayer {
     fn set_volume(&self, _volume: f32) -> Result<()> {
         Ok(())
     }
+    fn toggle_mute(&self) -> Result<()> {
+        Ok(())
+    }
     fn state(&self) -> PlaybackState {
         PlaybackState::default()
     }
@@ -264,6 +267,9 @@ fn run_event_loop(
                     }
                     AppEffect::SetVolume(vol) => {
                         let _ = player.set_volume(vol);
+                    }
+                    AppEffect::ToggleMute => {
+                        let _ = player.toggle_mute();
                     }
                     AppEffect::RestorePlayback {
                         track,

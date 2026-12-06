@@ -23,6 +23,7 @@ pub trait Player {
     fn stop(&self) -> Result<()>;
     fn seek_relative(&self, delta_secs: i64) -> Result<()>;
     fn set_volume(&self, volume: f32) -> Result<()>;
+    fn toggle_mute(&self) -> Result<()>;
     fn state(&self) -> PlaybackState;
     fn update_current_track(&self, updated: &Track);
     fn try_recv_event(&self) -> Option<PlayerEvent>;
@@ -38,6 +39,7 @@ enum PlayerCommand {
     Stop,
     SeekRelative(i64),
     SetVolume(f32),
+    ToggleMute,
     Shutdown,
 }
 
@@ -116,6 +118,10 @@ impl Player for RodioPlayer {
 
     fn set_volume(&self, volume: f32) -> Result<()> {
         self.send(PlayerCommand::SetVolume(volume.clamp(0.0, 1.5)))
+    }
+
+    fn toggle_mute(&self) -> Result<()> {
+        self.send(PlayerCommand::ToggleMute)
     }
 
     fn state(&self) -> PlaybackState {
@@ -224,11 +230,19 @@ fn run_audio_loop(
             }
             Ok(PlayerCommand::SetVolume(vol)) => {
                 let clamped = vol.clamp(0.0, 1.5);
-                if let Some(ref active) = sink {
-                    active.set_volume(clamped);
-                }
                 if let Ok(mut s) = state.lock() {
                     s.volume = clamped;
+                    if let Some(ref active) = sink {
+                        active.set_volume(if s.muted { 0.0 } else { clamped });
+                    }
+                }
+            }
+            Ok(PlayerCommand::ToggleMute) => {
+                if let Ok(mut s) = state.lock() {
+                    s.muted = !s.muted;
+                    if let Some(ref active) = sink {
+                        active.set_volume(if s.muted { 0.0 } else { s.volume });
+                    }
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -269,8 +283,8 @@ fn open_and_play(
     let sink = Sink::try_new(stream_handle)
         .map_err(|e| format!("Cannot create audio sink: {e}"))?;
 
-    let volume = state.lock().map(|s| s.volume).unwrap_or(0.8);
-    sink.set_volume(volume);
+    let (volume, muted) = state.lock().map(|s| (s.volume, s.muted)).unwrap_or((0.8, false));
+    sink.set_volume(if muted { 0.0 } else { volume });
     sink.append(source);
 
     if position_secs > 0 {

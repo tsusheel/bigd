@@ -53,8 +53,12 @@ pub fn render_now_playing(frame: &mut Frame, area: Rect, playback: &PlaybackStat
     frame.render_widget(Paragraph::new(info_line), top_cols[0]);
 
     let vol_pct = (playback.volume * 100.0).round() as u16;
-    let vol_line = Line::from(Span::styled(format!("vol {vol_pct}%"), theme::muted_text()))
-        .alignment(Alignment::Right);
+    let vol_line = if playback.muted {
+        Line::from(Span::styled("vol MUTE", theme::status_highlight()))
+    } else {
+        Line::from(Span::styled(format!("vol {vol_pct}%"), theme::muted_text()))
+    }
+    .alignment(Alignment::Right);
     frame.render_widget(Paragraph::new(vol_line), top_cols[1]);
 
     let bottom_cols = Layout::default()

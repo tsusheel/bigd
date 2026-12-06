@@ -57,6 +57,7 @@ pub enum Action {
     SeekBackward,
     VolumeUp,
     VolumeDown,
+    ToggleMute,
     StartCommand,
     OpenMetadata,
     EnterEditMode,
@@ -127,7 +128,8 @@ impl KeyMapper {
             KeyCode::Char('4') => Action::SwitchTab(Tab::Queue),
             KeyCode::Char('v') => Action::ToggleViewLayout,
             KeyCode::Char('b') => Action::ToggleBlindMode,
-            KeyCode::Char('m') => Action::OpenMetadata,
+            KeyCode::Char('M') => Action::OpenMetadata,
+            KeyCode::Char('m') => Action::ToggleMute,
             KeyCode::Tab => Action::FocusNextPane,
             KeyCode::Char('/') => Action::StartSearch,
             KeyCode::Char('n') => Action::NextMatch,
@@ -157,6 +159,7 @@ impl KeyMapper {
             KeyCode::Char(']') => Action::NextTrack,
             KeyCode::Char('+') | KeyCode::Char('=') => Action::VolumeUp,
             KeyCode::Char('-') => Action::VolumeDown,
+            KeyCode::Char('m') => Action::ToggleMute,
             KeyCode::Char('?') => Action::ToggleHelp,
             KeyCode::Esc => Action::Escape,
             KeyCode::Char('q') => Action::Quit,
@@ -193,8 +196,9 @@ impl KeyMapper {
             KeyCode::Char('<') => Action::SeekBackward,
             KeyCode::Char('+') | KeyCode::Char('=') => Action::VolumeUp,
             KeyCode::Char('-') => Action::VolumeDown,
+            KeyCode::Char('m') => Action::ToggleMute,
             KeyCode::Char('?') => Action::ToggleHelp,
-            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') | KeyCode::Char('m') => {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') | KeyCode::Char('M') => {
                 Action::CloseMetadata
             }
             _ => Action::None,

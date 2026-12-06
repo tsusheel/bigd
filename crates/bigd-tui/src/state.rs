@@ -92,6 +92,7 @@ pub enum AppEffect {
     SeekRelative(i64),
     ChangeVolume(f32),
     SetVolume(f32),
+    ToggleMute,
     RestorePlayback {
         track: Option<Track>,
         position_secs: u64,
@@ -591,6 +592,7 @@ impl TuiApp {
             Action::SeekBackward => AppEffect::SeekRelative(-5),
             Action::VolumeUp => AppEffect::ChangeVolume(0.05),
             Action::VolumeDown => AppEffect::ChangeVolume(-0.05),
+            Action::ToggleMute => AppEffect::ToggleMute,
             Action::Escape => self.handle_escape(),
             Action::InputChar(c) => {
                 match self.mode {
@@ -793,6 +795,7 @@ impl TuiApp {
             Action::SeekBackward => return AppEffect::SeekRelative(-5),
             Action::VolumeUp => return AppEffect::ChangeVolume(0.05),
             Action::VolumeDown => return AppEffect::ChangeVolume(-0.05),
+            Action::ToggleMute => return AppEffect::ToggleMute,
             Action::ToggleHelp => {
                 self.show_help = true;
                 self.help_scroll = 0;
@@ -876,6 +879,7 @@ impl TuiApp {
             },
             Action::VolumeUp => AppEffect::ChangeVolume(0.05),
             Action::VolumeDown => AppEffect::ChangeVolume(-0.05),
+            Action::ToggleMute => AppEffect::ToggleMute,
             _ => AppEffect::None,
         }
     }
@@ -1355,6 +1359,7 @@ mod tests {
             position_secs: 92,
             duration_secs: 200,
             volume: 0.8,
+            muted: false,
         };
         app.capture_playback_for_blind(&playback);
         app.handle_action(Action::ToggleBlindMode);
