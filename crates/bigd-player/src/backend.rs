@@ -24,6 +24,7 @@ pub trait Player {
     fn seek_relative(&self, delta_secs: i64) -> Result<()>;
     fn set_volume(&self, volume: f32) -> Result<()>;
     fn state(&self) -> PlaybackState;
+    fn update_current_track(&self, updated: &Track);
     fn try_recv_event(&self) -> Option<PlayerEvent>;
 }
 
@@ -119,6 +120,19 @@ impl Player for RodioPlayer {
 
     fn state(&self) -> PlaybackState {
         self.state.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    fn update_current_track(&self, updated: &Track) {
+        if let Ok(mut s) = self.state.lock() {
+            if let Some(ref mut cur) = s.current_track {
+                if cur.path == updated.path {
+                    let id = cur.id;
+                    *cur = updated.clone();
+                    cur.id = id;
+                    s.duration_secs = updated.duration_secs;
+                }
+            }
+        }
     }
 
     fn try_recv_event(&self) -> Option<PlayerEvent> {

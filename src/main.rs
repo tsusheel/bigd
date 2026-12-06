@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use bigd_core::{PlaybackState, Result, Track};
-use bigd_library::{scan_directories, ScanResult};
+use bigd_library::{read_full_metadata, scan_directories, write_metadata, ScanResult};
 use bigd_player::{Player, PlayerEvent, RodioPlayer};
 use bigd_storage::LibraryStore;
 use bigd_tui::{render, Action, AppEffect, KeyMapper, TuiApp, ViewLayout};
@@ -55,6 +55,7 @@ impl Player for NoopPlayer {
     fn state(&self) -> PlaybackState {
         PlaybackState::default()
     }
+    fn update_current_track(&self, _updated: &Track) {}
     fn try_recv_event(&self) -> Option<PlayerEvent> {
         None
     }
@@ -226,7 +227,7 @@ fn run_event_loop(
                 if key.kind != KeyEventKind::Press {
                     continue;
                 }
-                let action = keymap.map_key(app.mode, key);
+                let action = keymap.map_key(app.key_context(), key);
                 if action == Action::ToggleBlindMode && app.layout != ViewLayout::Blind {
                     app.capture_playback_for_blind(&playback);
                 }
@@ -281,6 +282,26 @@ fn run_event_loop(
                             }
                         }
                     }
+                    AppEffect::OpenMetadata(path) => match read_full_metadata(&path) {
+                        Ok(meta) => app.open_metadata(meta),
+                        Err(err) => app.status_message = Some(err.to_string()),
+                    },
+                    AppEffect::SaveMetadata(draft) => match write_metadata(&draft) {
+                        Ok(updated_track) => {
+                            if let Err(err) = store.update_track(&updated_track) {
+                                app.status_message = Some(format!("Saved file, DB error: {err}"));
+                            } else {
+                                player.update_current_track(&updated_track);
+                                match read_full_metadata(&updated_track.path) {
+                                    Ok(updated_meta) => {
+                                        app.apply_saved_track(updated_track, updated_meta);
+                                    }
+                                    Err(err) => app.status_message = Some(err.to_string()),
+                                }
+                            }
+                        }
+                        Err(err) => app.status_message = Some(err.to_string()),
+                    },
                     AppEffect::Rescan => {
                         if roots.is_empty() {
                             *roots = store.load_roots()?;

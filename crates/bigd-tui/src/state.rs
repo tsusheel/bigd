@@ -1,10 +1,14 @@
+use std::path::PathBuf;
+
 use bigd_core::{
     aggregate_albums, aggregate_artists, Album, Artist, PlaybackState, PlaybackStatus, Track,
+    TrackMetadata,
 };
 use bigd_player::PlayQueue;
 use bigd_search::{FuzzySearcher, LabelHit, SearchHit};
 
-use crate::keymap::{Action, InputMode, Tab};
+use crate::keymap::{Action, InputMode, KeyContext, Tab};
+use crate::metadata_state::{MetadataField, MetadataViewState};
 
 /// Top-level layout mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -93,6 +97,8 @@ pub enum AppEffect {
         position_secs: u64,
         paused: bool,
     },
+    OpenMetadata(PathBuf),
+    SaveMetadata(TrackMetadata),
     Rescan,
     Quit,
 }
@@ -132,6 +138,7 @@ pub struct TuiApp {
     pub is_scanning: bool,
     pub show_help: bool,
     pub help_scroll: u16,
+    pub metadata: Option<MetadataViewState>,
     pub status_message: Option<String>,
 
     blind_snapshot: Option<BlindSnapshot>,
@@ -170,6 +177,7 @@ impl TuiApp {
             is_scanning: false,
             show_help: false,
             help_scroll: 0,
+            metadata: None,
             status_message: None,
             blind_snapshot: None,
             pending_playback_snapshot: None,
@@ -371,6 +379,80 @@ impl TuiApp {
         }
     }
 
+    /// Returns the active keybinding context for `KeyMapper`.
+    pub fn key_context(&self) -> KeyContext {
+        if self.show_help {
+            return KeyContext::Help;
+        }
+        if self.layout == ViewLayout::Blind {
+            return KeyContext::Blind;
+        }
+        if let Some(ref meta) = self.metadata {
+            if meta.editing_field.is_some() {
+                return KeyContext::MetadataFieldEdit;
+            }
+            if meta.edit_mode {
+                return KeyContext::MetadataEdit;
+            }
+            return KeyContext::MetadataView;
+        }
+        match self.mode {
+            InputMode::Normal => KeyContext::Normal,
+            InputMode::Search => KeyContext::Search,
+            InputMode::Command => KeyContext::Command,
+        }
+    }
+
+    /// Returns the currently highlighted track, if any.
+    pub fn selected_track(&self) -> Option<&Track> {
+        if self.layout == ViewLayout::MultiPane {
+            return match self.pane_focus {
+                PaneFocus::Tracks => self.pane_tracks().get(self.pane_track_idx).copied(),
+                PaneFocus::Queue => self.queue.items().get(self.pane_queue_idx),
+                _ => None,
+            };
+        }
+        match (&self.tab, &self.drill) {
+            (Tab::Tracks, _) => self.visible_tracks().get(self.selected).copied(),
+            (Tab::Artists, DrillLevel::AlbumTracks { .. }) => {
+                self.tracks_for_active_album().get(self.selected).copied()
+            }
+            (Tab::Albums, DrillLevel::AlbumTracks { .. }) => {
+                self.visible_tracks().get(self.selected).copied()
+            }
+            (Tab::Queue, _) => self.queue.items().get(self.selected),
+            _ => None,
+        }
+    }
+
+    /// Opens the full-area metadata view in read-only View Mode.
+    pub fn open_metadata(&mut self, meta: TrackMetadata) {
+        self.metadata = Some(MetadataViewState::new(meta));
+        self.status_message = None;
+    }
+
+    /// Updates in-memory tracks, queue, artists, albums, and metadata view after saving.
+    pub fn apply_saved_track(&mut self, updated_track: Track, updated_meta: TrackMetadata) {
+        for t in &mut self.tracks {
+            if t.path == updated_track.path {
+                let id = t.id;
+                *t = updated_track.clone();
+                t.id = id;
+            }
+        }
+        self.queue.update_track_by_path(&updated_track);
+        self.artists = aggregate_artists(&self.tracks);
+        self.albums = aggregate_albums(&self.tracks);
+        self.refresh_filter();
+        self.clamp_selection();
+        if let Some(ref mut meta) = self.metadata {
+            if meta.original.path == updated_meta.path {
+                meta.mark_saved(updated_meta);
+            }
+        }
+        self.status_message = Some("Saved metadata to file".to_string());
+    }
+
     /// Processes a mapped user action and returns any side effect for the runtime.
     pub fn handle_action(&mut self, action: Action) -> AppEffect {
         if self.show_help {
@@ -378,6 +460,9 @@ impl TuiApp {
         }
         if self.layout == ViewLayout::Blind {
             return self.handle_blind_action(action);
+        }
+        if self.metadata.is_some() {
+            return self.handle_metadata_action(action);
         }
         match action {
             Action::None => AppEffect::None,
@@ -543,6 +628,19 @@ impl TuiApp {
                 InputMode::Command => self.execute_command(),
                 InputMode::Normal => AppEffect::None,
             },
+            Action::OpenMetadata => {
+                if let Some(track) = self.selected_track() {
+                    AppEffect::OpenMetadata(track.path.clone())
+                } else {
+                    self.status_message = Some("Select a track to view metadata".to_string());
+                    AppEffect::None
+                }
+            }
+            Action::EnterEditMode
+            | Action::ExitEditMode
+            | Action::EditField
+            | Action::SaveMetadata
+            | Action::CloseMetadata => AppEffect::None,
         }
     }
 
@@ -584,6 +682,124 @@ impl TuiApp {
             Some(track) => AppEffect::PlayTrack(track),
             None => AppEffect::None,
         }
+    }
+
+    fn handle_metadata_action(&mut self, action: Action) -> AppEffect {
+        let Some(ref mut meta) = self.metadata else {
+            return AppEffect::None;
+        };
+
+        if meta.editing_field.is_some() {
+            match action {
+                Action::Escape => meta.cancel_editing_field(),
+                Action::InputChar(c) => meta.field_buffer.push(c),
+                Action::InputBackspace => {
+                    meta.field_buffer.pop();
+                }
+                Action::InputSubmit => {
+                    if let Err(err) = meta.commit_editing_field() {
+                        self.status_message = Some(err);
+                    } else {
+                        self.status_message = None;
+                    }
+                }
+                _ => {}
+            }
+            return AppEffect::None;
+        }
+
+        if meta.edit_mode {
+            match action {
+                Action::MoveDown => {
+                    if meta.selected_field + 1 < MetadataField::ALL.len() {
+                        meta.selected_field += 1;
+                    }
+                    meta.confirm_discard = false;
+                }
+                Action::MoveUp => {
+                    meta.selected_field = meta.selected_field.saturating_sub(1);
+                    meta.confirm_discard = false;
+                }
+                Action::JumpTop => {
+                    meta.selected_field = 0;
+                    meta.confirm_discard = false;
+                }
+                Action::JumpBottom => {
+                    meta.selected_field = MetadataField::ALL.len().saturating_sub(1);
+                    meta.confirm_discard = false;
+                }
+                Action::EditField => meta.start_editing_selected(),
+                Action::SaveMetadata => {
+                    let draft = meta.draft.clone();
+                    return AppEffect::SaveMetadata(draft);
+                }
+                Action::ExitEditMode => {
+                    if meta.dirty && !meta.confirm_discard {
+                        meta.confirm_discard = true;
+                        self.status_message =
+                            Some("Unsaved edits. Press Esc again to discard, or s to save.".into());
+                    } else {
+                        meta.draft = meta.original.clone();
+                        meta.dirty = false;
+                        meta.confirm_discard = false;
+                        meta.edit_mode = false;
+                        self.status_message = None;
+                    }
+                }
+                Action::ToggleHelp => {
+                    self.show_help = true;
+                    self.help_scroll = 0;
+                }
+                _ => {}
+            }
+            return AppEffect::None;
+        }
+
+        match action {
+            Action::MoveDown => {
+                meta.scroll = meta.scroll.saturating_add(1);
+            }
+            Action::MoveUp => {
+                meta.scroll = meta.scroll.saturating_sub(1);
+            }
+            Action::JumpTop => {
+                meta.scroll = 0;
+            }
+            Action::JumpBottom => {
+                meta.scroll = u16::MAX;
+            }
+            Action::EnterEditMode => {
+                meta.edit_mode = true;
+                meta.selected_field = 0;
+                meta.confirm_discard = false;
+                self.status_message = None;
+            }
+            Action::CloseMetadata => {
+                self.metadata = None;
+                self.status_message = None;
+            }
+            Action::TogglePause => return AppEffect::TogglePause,
+            Action::NextTrack => {
+                if let Some(t) = self.queue.next_track().cloned() {
+                    return AppEffect::PlayTrack(t);
+                }
+            }
+            Action::PrevTrack => {
+                if let Some(t) = self.queue.prev_track().cloned() {
+                    return AppEffect::PlayTrack(t);
+                }
+            }
+            Action::SeekForward => return AppEffect::SeekRelative(5),
+            Action::SeekBackward => return AppEffect::SeekRelative(-5),
+            Action::VolumeUp => return AppEffect::ChangeVolume(0.05),
+            Action::VolumeDown => return AppEffect::ChangeVolume(-0.05),
+            Action::ToggleHelp => {
+                self.show_help = true;
+                self.help_scroll = 0;
+            }
+            _ => {}
+        }
+        AppEffect::None
     }
 
     fn handle_help_action(&mut self, action: Action) -> AppEffect {

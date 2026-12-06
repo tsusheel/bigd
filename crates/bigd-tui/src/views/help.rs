@@ -21,6 +21,7 @@ const HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("1 / 2 / 3 / 4", "Tracks / Artists / Albums / Queue"),
             ("v", "Toggle Tabbed / Multi-Pane view"),
             ("b", "Enter Blind Mode (random, minimal)"),
+            ("m", "Open metadata viewer/editor for track"),
             ("Tab", "Cycle pane focus (Multi-Pane)"),
         ],
     ),
@@ -73,27 +74,46 @@ const BLIND_HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[(
     ],
 )];
 
-pub fn render_help(frame: &mut Frame, blind_mode: bool, scroll: &mut u16) {
-    let groups = if blind_mode {
-        BLIND_HELP_GROUPS
-    } else {
-        HELP_GROUPS
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelpContext {
+    Normal,
+    Blind,
+    Metadata,
+}
+
+const METADATA_HELP_GROUPS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Metadata View Mode",
+        &[
+            ("j / k, ↓ / ↑", "Scroll metadata"),
+            ("gg / G", "Jump to top / bottom"),
+            ("e", "Enter Edit Mode"),
+            ("Space / [ / ]", "Play/pause, prev/next track"),
+            ("Esc / q / h / m", "Return to library"),
+        ],
+    ),
+    (
+        "Metadata Edit Mode",
+        &[
+            ("j / k", "Select tag field"),
+            ("Enter / e", "Edit selected field"),
+            ("s", "Save changes to audio file"),
+            ("Esc / q", "Exit Edit Mode"),
+        ],
+    ),
+];
+
+pub fn render_help(frame: &mut Frame, ctx: HelpContext, scroll: &mut u16) {
+    let (groups, height, title) = match ctx {
+        HelpContext::Blind => (BLIND_HELP_GROUPS, 12, " Blind Mode Keybindings "),
+        HelpContext::Metadata => (METADATA_HELP_GROUPS, 19, " Metadata Keybindings "),
+        HelpContext::Normal => (HELP_GROUPS, 30, " Keybindings & Commands "),
     };
-    let height = if blind_mode { 12 } else { 30 };
     let area = centered_rect(64, height, frame.area());
     frame.render_widget(Clear, area);
 
-    let title = if blind_mode {
-        " Blind Mode Keybindings "
-    } else {
-        " Keybindings & Commands "
-    };
     let block = Block::default()
         .title(Span::styled(title, theme::table_header()))
-        .title_bottom(Line::from(Span::styled(
-            " j/k: scroll · ? / Esc / q to close ",
-            theme::muted_text(),
-        )))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme::border_focused())

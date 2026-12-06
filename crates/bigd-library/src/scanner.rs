@@ -84,7 +84,7 @@ pub fn scan_directories(roots: &[PathBuf]) -> ScanResult {
     ScanResult { tracks, warnings }
 }
 
-fn read_track_metadata(path: &Path) -> Result<Track, String> {
+pub(crate) fn read_track_metadata(path: &Path) -> Result<Track, String> {
     let meta = std::fs::metadata(path)
         .map_err(|err| format!("Cannot read file metadata {}: {err}", path.display()))?;
     let file_size = meta.len();

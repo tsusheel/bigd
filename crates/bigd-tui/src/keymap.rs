@@ -1,12 +1,25 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-/// Active input mode in the terminal UI.
+/// Active text-input mode in the main browser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InputMode {
     #[default]
     Normal,
     Search,
     Command,
+}
+
+/// Complete separation of UI keybinding contexts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyContext {
+    Normal,
+    Search,
+    Command,
+    Blind,
+    Help,
+    MetadataView,
+    MetadataEdit,
+    MetadataFieldEdit,
 }
 
 /// Top-level library and queue tabs.
@@ -45,6 +58,12 @@ pub enum Action {
     VolumeUp,
     VolumeDown,
     StartCommand,
+    OpenMetadata,
+    EnterEditMode,
+    ExitEditMode,
+    EditField,
+    SaveMetadata,
+    CloseMetadata,
     ToggleHelp,
     Escape,
     Quit,
@@ -54,37 +73,49 @@ pub enum Action {
     None,
 }
 
-/// Translates raw terminal key events into `Action`s.
+/// Translates raw terminal key events into `Action`s per `KeyContext`.
 #[derive(Debug, Default)]
 pub struct KeyMapper {
     pending_g: bool,
 }
 
 impl KeyMapper {
-    pub fn map_key(&mut self, mode: InputMode, key: KeyEvent) -> Action {
+    pub fn map_key(&mut self, ctx: KeyContext, key: KeyEvent) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             return Action::Quit;
         }
 
-        match mode {
-            InputMode::Normal => self.map_normal(key),
-            InputMode::Search | InputMode::Command => self.map_text_input(key),
+        match ctx {
+            KeyContext::Normal => self.map_normal(key),
+            KeyContext::Search | KeyContext::Command | KeyContext::MetadataFieldEdit => {
+                self.map_text_input(key)
+            }
+            KeyContext::Blind => self.map_blind(key),
+            KeyContext::Help => self.map_help(key),
+            KeyContext::MetadataView => self.map_metadata_view(key),
+            KeyContext::MetadataEdit => self.map_metadata_edit(key),
         }
     }
 
-    fn map_normal(&mut self, key: KeyEvent) -> Action {
+    fn check_gg(&mut self, key: KeyEvent) -> Option<Action> {
         if self.pending_g {
             self.pending_g = false;
             if key.code == KeyCode::Char('g') {
-                return Action::JumpTop;
+                return Some(Action::JumpTop);
             }
         }
+        if key.code == KeyCode::Char('g') {
+            self.pending_g = true;
+            return Some(Action::None);
+        }
+        None
+    }
 
+    fn map_normal(&mut self, key: KeyEvent) -> Action {
+        if let Some(act) = self.check_gg(key) {
+            return act;
+        }
         match key.code {
-            KeyCode::Char('g') => {
-                self.pending_g = true;
-                Action::None
-            }
             KeyCode::Char('G') => Action::JumpBottom,
             KeyCode::Char('j') | KeyCode::Down => Action::MoveDown,
             KeyCode::Char('k') | KeyCode::Up => Action::MoveUp,
@@ -96,6 +127,7 @@ impl KeyMapper {
             KeyCode::Char('4') => Action::SwitchTab(Tab::Queue),
             KeyCode::Char('v') => Action::ToggleViewLayout,
             KeyCode::Char('b') => Action::ToggleBlindMode,
+            KeyCode::Char('m') => Action::OpenMetadata,
             KeyCode::Tab => Action::FocusNextPane,
             KeyCode::Char('/') => Action::StartSearch,
             KeyCode::Char('n') => Action::NextMatch,
@@ -113,6 +145,74 @@ impl KeyMapper {
             KeyCode::Char('?') => Action::ToggleHelp,
             KeyCode::Esc => Action::Escape,
             KeyCode::Char('q') => Action::Quit,
+            _ => Action::None,
+        }
+    }
+
+    fn map_blind(&mut self, key: KeyEvent) -> Action {
+        self.pending_g = false;
+        match key.code {
+            KeyCode::Char('b') => Action::ToggleBlindMode,
+            KeyCode::Char(' ') => Action::TogglePause,
+            KeyCode::Char(']') => Action::NextTrack,
+            KeyCode::Char('+') | KeyCode::Char('=') => Action::VolumeUp,
+            KeyCode::Char('-') => Action::VolumeDown,
+            KeyCode::Char('?') => Action::ToggleHelp,
+            KeyCode::Esc => Action::Escape,
+            KeyCode::Char('q') => Action::Quit,
+            _ => Action::None,
+        }
+    }
+
+    fn map_help(&mut self, key: KeyEvent) -> Action {
+        if let Some(act) = self.check_gg(key) {
+            return act;
+        }
+        match key.code {
+            KeyCode::Char('G') => Action::JumpBottom,
+            KeyCode::Char('j') | KeyCode::Down => Action::MoveDown,
+            KeyCode::Char('k') | KeyCode::Up => Action::MoveUp,
+            KeyCode::Char('?') | KeyCode::Esc | KeyCode::Char('q') => Action::ToggleHelp,
+            _ => Action::None,
+        }
+    }
+
+    fn map_metadata_view(&mut self, key: KeyEvent) -> Action {
+        if let Some(act) = self.check_gg(key) {
+            return act;
+        }
+        match key.code {
+            KeyCode::Char('G') => Action::JumpBottom,
+            KeyCode::Char('j') | KeyCode::Down => Action::MoveDown,
+            KeyCode::Char('k') | KeyCode::Up => Action::MoveUp,
+            KeyCode::Char('e') => Action::EnterEditMode,
+            KeyCode::Char(' ') => Action::TogglePause,
+            KeyCode::Char(']') => Action::NextTrack,
+            KeyCode::Char('[') => Action::PrevTrack,
+            KeyCode::Char('>') => Action::SeekForward,
+            KeyCode::Char('<') => Action::SeekBackward,
+            KeyCode::Char('+') | KeyCode::Char('=') => Action::VolumeUp,
+            KeyCode::Char('-') => Action::VolumeDown,
+            KeyCode::Char('?') => Action::ToggleHelp,
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') | KeyCode::Char('m') => {
+                Action::CloseMetadata
+            }
+            _ => Action::None,
+        }
+    }
+
+    fn map_metadata_edit(&mut self, key: KeyEvent) -> Action {
+        if let Some(act) = self.check_gg(key) {
+            return act;
+        }
+        match key.code {
+            KeyCode::Char('G') => Action::JumpBottom,
+            KeyCode::Char('j') | KeyCode::Down => Action::MoveDown,
+            KeyCode::Char('k') | KeyCode::Up => Action::MoveUp,
+            KeyCode::Enter | KeyCode::Char('e') => Action::EditField,
+            KeyCode::Char('s') => Action::SaveMetadata,
+            KeyCode::Char('?') => Action::ToggleHelp,
+            KeyCode::Esc | KeyCode::Char('q') => Action::ExitEditMode,
             _ => Action::None,
         }
     }
@@ -140,14 +240,34 @@ mod tests {
     #[test]
     fn maps_gg_and_single_keys() {
         let mut mapper = KeyMapper::default();
-        assert_eq!(mapper.map_key(InputMode::Normal, key(KeyCode::Char('g'))), Action::None);
         assert_eq!(
-            mapper.map_key(InputMode::Normal, key(KeyCode::Char('g'))),
+            mapper.map_key(KeyContext::Normal, key(KeyCode::Char('g'))),
+            Action::None
+        );
+        assert_eq!(
+            mapper.map_key(KeyContext::Normal, key(KeyCode::Char('g'))),
             Action::JumpTop
         );
         assert_eq!(
-            mapper.map_key(InputMode::Normal, key(KeyCode::Char(' '))),
+            mapper.map_key(KeyContext::Normal, key(KeyCode::Char(' '))),
             Action::TogglePause
+        );
+    }
+
+    #[test]
+    fn separates_metadata_view_and_edit_contexts() {
+        let mut mapper = KeyMapper::default();
+        assert_eq!(
+            mapper.map_key(KeyContext::MetadataView, key(KeyCode::Char('s'))),
+            Action::None
+        );
+        assert_eq!(
+            mapper.map_key(KeyContext::MetadataView, key(KeyCode::Char('e'))),
+            Action::EnterEditMode
+        );
+        assert_eq!(
+            mapper.map_key(KeyContext::MetadataEdit, key(KeyCode::Char('s'))),
+            Action::SaveMetadata
         );
     }
 }

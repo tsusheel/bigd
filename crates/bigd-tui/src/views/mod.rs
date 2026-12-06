@@ -3,6 +3,7 @@ pub mod artists;
 pub mod blind;
 pub mod help;
 pub mod highlight;
+pub mod metadata;
 pub mod multi_pane;
 pub mod now_playing;
 pub mod queue;
@@ -20,7 +21,8 @@ use crate::theme;
 use crate::views::albums::render_albums;
 use crate::views::artists::render_artists;
 use crate::views::blind::render_blind;
-use crate::views::help::render_help;
+use crate::views::help::{render_help, HelpContext};
+use crate::views::metadata::render_metadata;
 use crate::views::multi_pane::render_multi_pane;
 use crate::views::now_playing::render_now_playing;
 use crate::views::queue::render_queue;
@@ -31,7 +33,7 @@ pub fn render(frame: &mut Frame, app: &mut TuiApp, playback: &PlaybackState) {
     if app.layout == ViewLayout::Blind {
         render_blind(frame, frame.area(), playback);
         if app.show_help {
-            render_help(frame, true, &mut app.help_scroll);
+            render_help(frame, HelpContext::Blind, &mut app.help_scroll);
         }
         return;
     }
@@ -48,25 +50,34 @@ pub fn render(frame: &mut Frame, app: &mut TuiApp, playback: &PlaybackState) {
 
     render_header(frame, layout[0], app);
 
-    match app.layout {
-        ViewLayout::Blind => {}
-        ViewLayout::MultiPane => render_multi_pane(frame, layout[1], app),
-        ViewLayout::Tabbed => match app.tab {
-            Tab::Tracks => {
-                let tracks = app.visible_tracks();
-                render_tracks(frame, layout[1], app, &tracks, " Tracks ");
-            }
-            Tab::Artists => render_artists(frame, layout[1], app),
-            Tab::Albums => render_albums(frame, layout[1], app, " Albums "),
-            Tab::Queue => render_queue(frame, layout[1], app),
-        },
+    if let Some(ref mut meta) = app.metadata {
+        render_metadata(frame, layout[1], meta);
+    } else {
+        match app.layout {
+            ViewLayout::Blind => {}
+            ViewLayout::MultiPane => render_multi_pane(frame, layout[1], app),
+            ViewLayout::Tabbed => match app.tab {
+                Tab::Tracks => {
+                    let tracks = app.visible_tracks();
+                    render_tracks(frame, layout[1], app, &tracks, " Tracks ");
+                }
+                Tab::Artists => render_artists(frame, layout[1], app),
+                Tab::Albums => render_albums(frame, layout[1], app, " Albums "),
+                Tab::Queue => render_queue(frame, layout[1], app),
+            },
+        }
     }
 
     render_now_playing(frame, layout[2], playback);
     render_footer(frame, layout[3], app);
 
     if app.show_help {
-        render_help(frame, false, &mut app.help_scroll);
+        let ctx = if app.metadata.is_some() {
+            HelpContext::Metadata
+        } else {
+            HelpContext::Normal
+        };
+        render_help(frame, ctx, &mut app.help_scroll);
     }
 }
 
@@ -75,6 +86,21 @@ fn render_header(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp) {
         Span::styled(" BIGD ", theme::title_brand()),
         Span::raw(" "),
     ];
+
+    if app.metadata.is_some() {
+        if app.is_scanning {
+            spans.push(Span::styled("[scanning...]", theme::status_highlight()));
+        }
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(10), Constraint::Length(14)])
+            .split(area);
+        frame.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
+        let badge = Line::from(Span::styled(" Metadata ", theme::active_tab()))
+            .alignment(Alignment::Right);
+        frame.render_widget(Paragraph::new(badge), cols[1]);
+        return;
+    }
 
     if app.layout == ViewLayout::MultiPane {
         if app.is_scanning {

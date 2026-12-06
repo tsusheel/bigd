@@ -120,6 +120,17 @@ impl PlayQueue {
         self.items.clear();
         self.current = None;
     }
+
+    /// Updates any queued entries matching `updated.path` in place.
+    pub fn update_track_by_path(&mut self, updated: &Track) {
+        for item in &mut self.items {
+            if item.path == updated.path {
+                let id = item.id;
+                *item = updated.clone();
+                item.id = id;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

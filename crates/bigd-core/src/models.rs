@@ -51,6 +51,28 @@ pub struct Album {
     pub total_duration_secs: u64,
 }
 
+/// Full metadata and audio properties loaded on demand for viewing/editing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackMetadata {
+    pub path: PathBuf,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: Option<String>,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub year: Option<u32>,
+    pub genre: Option<String>,
+    pub comment: Option<String>,
+    pub duration_secs: u64,
+    pub codec: Option<String>,
+    pub bitrate: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u8>,
+    pub file_size: u64,
+    pub raw_tags: Vec<(String, String)>,
+}
+
 /// Current player transport status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlaybackStatus {

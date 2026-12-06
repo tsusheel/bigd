@@ -147,6 +147,34 @@ impl LibraryStore {
         tx.commit().map_err(|e| AppError::Storage(e.to_string()))
     }
 
+    /// Updates a single track's metadata and file attributes by its unique path.
+    pub fn update_track(&self, t: &Track) -> Result<()> {
+        self.conn
+            .execute(
+                "UPDATE tracks
+                 SET title = ?1, artist = ?2, album = ?3, album_artist = ?4,
+                     track_number = ?5, disc_number = ?6, duration_secs = ?7,
+                     codec = ?8, bitrate = ?9, file_size = ?10, modified_unix = ?11
+                 WHERE path = ?12",
+                params![
+                    t.title,
+                    t.artist,
+                    t.album,
+                    t.album_artist,
+                    t.track_number,
+                    t.disc_number,
+                    t.duration_secs as i64,
+                    t.codec,
+                    t.bitrate,
+                    t.file_size as i64,
+                    t.modified_unix,
+                    t.path.to_string_lossy().as_ref(),
+                ],
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        Ok(())
+    }
+
     /// Loads all tracks ordered by artist, album, disc, track number, and title.
     pub fn load_tracks(&self) -> Result<Vec<Track>> {
         let mut stmt = self
@@ -223,5 +251,11 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].title, "Yellow");
         assert_eq!(loaded[0].artist, "Coldplay");
+
+        let mut updated = loaded[0].clone();
+        updated.title = "Yellow (Remastered)".to_string();
+        store.update_track(&updated).expect("update track");
+        let reloaded = store.load_tracks().expect("reload tracks");
+        assert_eq!(reloaded[0].title, "Yellow (Remastered)");
     }
 }
